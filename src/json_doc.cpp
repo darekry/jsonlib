@@ -439,7 +439,7 @@ JsonArrayCursor::JsonArrayCursor(JsonValue array) : array_(array)
   if (array_.IsArray() && array_.span_.valid())
 #endif
   {
-    pos_ = array_.span_.view.substr(1u);
+    pos_ = detail::DropFront(array_.span_.view, 1u);
   }
 #endif
 }
@@ -492,7 +492,7 @@ JsonObjectCursor::JsonObjectCursor(JsonValue object) : object_(object)
   if (object_.IsObject() && object_.span_.valid())
 #endif
   {
-    pos_ = object_.span_.view.substr(1u);
+    pos_ = detail::DropFront(object_.span_.view, 1u);
   }
 #endif
 }

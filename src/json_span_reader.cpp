@@ -26,7 +26,7 @@ std::string_view JsonSpan::content() const
   {
     return {};
   }
-  return view.substr(1u, view.size() - 2u);
+  return detail::Slice(view, 1u, view.size() - 2u);
 }
 
 namespace detail {
@@ -56,7 +56,7 @@ bool ScanString(std::string_view &text, std::string_view &content,
     const char c = text[i];
     if (c == '"')
     {
-      content = text.substr(1u, i - 1u);
+      content = detail::Slice(text, 1u, i - 1u);
       text.remove_prefix(i + 1u);
       err = JsonReadError::None;
       return true;
@@ -133,7 +133,7 @@ bool ScanValue(std::string_view &text, int depth, JsonSpan &out,
     {
       return false;
     }
-    out = JsonSpan{ start.substr(0u, start.size() - text.size()),
+    out = JsonSpan{ detail::Slice(start, 0u, start.size() - text.size()),
                     JsonSpanType::String };
     err = JsonReadError::None;
     return true;
@@ -233,7 +233,7 @@ bool ScanValue(std::string_view &text, int depth, JsonSpan &out,
       err = JsonReadError::Partial;
       return false;
     }
-    const std::string_view raw = start.substr(0u, i);
+    const std::string_view raw = detail::Slice(start, 0u, i);
     if (!ValidatePrimitive(raw))
     {
       err = JsonReadError::Syntax;
@@ -279,7 +279,7 @@ bool FindMember(const JsonSpan &object, std::string_view key, JsonSpan &out)
   {
     return false;
   }
-  std::string_view pos = object.view.substr(1u);
+  std::string_view pos = detail::DropFront(object.view, 1u);
   JsonSpan value;
   std::string_view found;
   while (NextMember(object, pos, found, value))
@@ -299,7 +299,7 @@ bool FindElement(const JsonSpan &array, size_t index, JsonSpan &out)
   {
     return false;
   }
-  std::string_view pos = array.view.substr(1u);
+  std::string_view pos = detail::DropFront(array.view, 1u);
   size_t current = 0u;
   JsonSpan value;
   while (NextElement(array, pos, value))
@@ -396,7 +396,7 @@ size_t CountEntries(const JsonSpan &container)
   size_t count = 0u;
   if (container.type == JsonSpanType::Array)
   {
-    std::string_view pos = container.view.substr(1u);
+    std::string_view pos = detail::DropFront(container.view, 1u);
     JsonSpan value;
     while (NextElement(container, pos, value))
     {
@@ -405,7 +405,7 @@ size_t CountEntries(const JsonSpan &container)
   }
   else if (container.type == JsonSpanType::Object)
   {
-    std::string_view pos = container.view.substr(1u);
+    std::string_view pos = detail::DropFront(container.view, 1u);
     JsonSpan value;
     std::string_view key;
     while (NextMember(container, pos, key, value))

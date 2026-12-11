@@ -68,6 +68,33 @@ inline bool IsWhitespace(char c)
   return (c == ' ') || (c == '\t') || (c == '\r') || (c == '\n');
 }
 
+/* Non-throwing string_view slicing. Out-of-range arguments return an empty
+ * view instead of throwing std::out_of_range like string_view::substr. */
+inline std::string_view Slice(std::string_view text, size_t pos,
+                              size_t count) noexcept
+{
+  if (pos >= text.size())
+  {
+    return {};
+  }
+  const size_t avail = text.size() - pos;
+  const size_t n = (count < avail) ? count : avail;
+  return std::string_view(text.data() + pos, n);
+}
+
+inline std::string_view DropFront(std::string_view text, size_t count) noexcept
+{
+  if (count == 0u)
+  {
+    return text;
+  }
+  if (count >= text.size())
+  {
+    return {};
+  }
+  return std::string_view(text.data() + count, text.size() - count);
+}
+
 inline bool IsValueDelimiter(char c)
 {
   return IsWhitespace(c) || (c == ',') || (c == ']') || (c == '}');

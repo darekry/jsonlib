@@ -52,7 +52,9 @@ bool ValidateTokens(const char *json, size_t len, const Token *tokens,
     }
     else if (tok.type == JSMN_STRING)
     {
-      if (!detail::ValidateStringContent(json + tok.start, json + tok.end))
+      if (!detail::ValidateStringContent(
+            std::string_view(json + tok.start,
+                             (size_t)(tok.end - tok.start))))
       {
         err = JsonReadError::Syntax;
         return false;
@@ -119,7 +121,7 @@ bool JsonDoc::Parse(const char *json, size_t len)
 #if JSONLIB_READER_MODE == JSONLIB_READER_HYBRID
       JsonReadError serr = JsonReadError::None;
       JsonSpan root;
-      if (detail::ParseDocument(json, len, root, serr))
+      if (detail::ParseDocument(std::string_view(json, len), root, serr))
       {
         root_span_ = root;
         backend_ = JsonBackend::Span;
@@ -140,7 +142,7 @@ bool JsonDoc::Parse(const char *json, size_t len)
   {
     JsonReadError serr = JsonReadError::None;
     JsonSpan root;
-    if (!detail::ParseDocument(json, len, root, serr))
+    if (!detail::ParseDocument(std::string_view(json, len), root, serr))
     {
       error_ = serr;
       return false;
@@ -474,7 +476,7 @@ JsonArrayCursor::JsonArrayCursor(JsonValue array) : array_(array)
   if (array_.IsArray() && array_.span_.valid())
 #endif
   {
-    pos_ = array_.span_.begin + 1;
+    pos_ = array_.span_.view.substr(1u);
   }
 #endif
 }
@@ -527,7 +529,7 @@ JsonObjectCursor::JsonObjectCursor(JsonValue object) : object_(object)
   if (object_.IsObject() && object_.span_.valid())
 #endif
   {
-    pos_ = object_.span_.begin + 1;
+    pos_ = object_.span_.view.substr(1u);
   }
 #endif
 }

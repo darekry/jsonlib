@@ -91,7 +91,7 @@ private:
   int end_ = -1;
 #endif
 #if JSONLIB_READER_MODE != JSONLIB_READER_TOKEN
-  const char *pos_ = nullptr;
+  std::string_view pos_{};
 #endif
 };
 
@@ -109,7 +109,7 @@ private:
   int end_ = -1;
 #endif
 #if JSONLIB_READER_MODE != JSONLIB_READER_TOKEN
-  const char *pos_ = nullptr;
+  std::string_view pos_{};
 #endif
 };
 

@@ -9,7 +9,7 @@ std::string_view JsonSpan::full() const
   {
     return {};
   }
-  return std::string_view(begin, (size_t)(end - begin));
+  return view;
 }
 
 std::string_view JsonSpan::content() const
@@ -22,53 +22,54 @@ std::string_view JsonSpan::content() const
   {
     return full();
   }
-  if ((size_t)(end - begin) < 2u)
+  if (view.size() < 2u)
   {
     return {};
   }
-  return std::string_view(begin + 1, (size_t)(end - begin) - 2u);
+  return view.substr(1u, view.size() - 2u);
 }
 
 namespace detail {
 
-const char *SkipWhitespace(const char *pos, const char *end)
+void SkipWhitespace(std::string_view &text)
 {
-  while ((pos < end) && IsWhitespace(*pos))
+  size_t i = 0u;
+  while ((i < text.size()) && IsWhitespace(text[i]))
   {
-    pos++;
+    i++;
   }
-  return pos;
+  text.remove_prefix(i);
 }
 
-const char *ScanString(const char *pos, const char *end,
-                       const char *&content_begin, const char *&content_end,
-                       JsonReadError &err)
+bool ScanString(std::string_view &text, std::string_view &content,
+                JsonReadError &err)
 {
-  if ((pos == nullptr) || (pos >= end) || (*pos != '"'))
+  if (text.empty() || (text.front() != '"'))
   {
     err = JsonReadError::Syntax;
-    return nullptr;
+    return false;
   }
-  const char *p = pos + 1;
-  content_begin = p;
-  while (p < end)
+  size_t i = 1u;
+  const size_t n = text.size();
+  while (i < n)
   {
-    const char c = *p;
+    const char c = text[i];
     if (c == '"')
     {
-      content_end = p;
+      content = text.substr(1u, i - 1u);
+      text.remove_prefix(i + 1u);
       err = JsonReadError::None;
-      return p + 1;
+      return true;
     }
     if (c == '\\')
     {
-      p++;
-      if (p >= end)
+      i++;
+      if (i >= n)
       {
         err = JsonReadError::Partial;
-        return nullptr;
+        return false;
       }
-      const char esc = *p;
+      const char esc = text[i];
       switch (esc)
       {
         case '"':
@@ -79,200 +80,190 @@ const char *ScanString(const char *pos, const char *end,
         case 'r':
         case 'n':
         case 't':
-          p++;
+          i++;
           continue;
         case 'u':
-          p++;
-          for (int i = 0; i < 4; i++)
+          i++;
+          for (int k = 0; k < 4; k++)
           {
-            if (p >= end)
+            if (i >= n)
             {
               err = JsonReadError::Partial;
-              return nullptr;
+              return false;
             }
-            if (!IsHexDigit(*p))
+            if (!IsHexDigit(text[i]))
             {
               err = JsonReadError::Syntax;
-              return nullptr;
+              return false;
             }
-            p++;
+            i++;
           }
           continue;
         default:
           err = JsonReadError::Syntax;
-          return nullptr;
+          return false;
       }
     }
     if ((unsigned char)c < 0x20u)
     {
       err = JsonReadError::Syntax;
-      return nullptr;
+      return false;
     }
-    p++;
+    i++;
   }
   err = JsonReadError::Partial;
-  return nullptr;
+  return false;
 }
 
-const char *ScanValue(const char *pos, const char *end, int depth,
-                      JsonSpan &out, JsonReadError &err)
+bool ScanValue(std::string_view &text, int depth, JsonSpan &out,
+               JsonReadError &err)
 {
-  const char *p = SkipWhitespace(pos, end);
-  if (p >= end)
+  SkipWhitespace(text);
+  if (text.empty())
   {
     err = JsonReadError::Partial;
-    return nullptr;
+    return false;
   }
-  const char c = *p;
+  const char c = text.front();
   if (c == '"')
   {
-    const char *content_begin = nullptr;
-    const char *content_end = nullptr;
-    const char *next =
-      ScanString(p, end, content_begin, content_end, err);
-    if (next == nullptr)
+    const std::string_view start = text;
+    std::string_view content;
+    if (!ScanString(text, content, err))
     {
-      return nullptr;
+      return false;
     }
-    out = JsonSpan{ p, next, JsonSpanType::String };
+    out = JsonSpan{ start.substr(0u, start.size() - text.size()),
+                    JsonSpanType::String };
     err = JsonReadError::None;
-    return next;
+    return true;
   }
   if ((c == '{') || (c == '['))
   {
     if (depth >= JSONLIB_JSON_MAX_DEPTH)
     {
       err = JsonReadError::TooDeep;
-      return nullptr;
+      return false;
     }
-    const char *start = p;
+    const char *const start = text.data();
     const bool is_object = (c == '{');
     const char close = is_object ? '}' : ']';
-    p++;
-    p = SkipWhitespace(p, end);
-    if (p >= end)
+    text.remove_prefix(1u);
+    SkipWhitespace(text);
+    if (text.empty())
     {
       err = JsonReadError::Partial;
-      return nullptr;
+      return false;
     }
-    if (*p == close)
+    if (text.front() == close)
     {
-      p++;
-      out = JsonSpan{ start, p,
+      text.remove_prefix(1u);
+      out = JsonSpan{ std::string_view(start, (size_t)(text.data() - start)),
                       is_object ? JsonSpanType::Object : JsonSpanType::Array };
       err = JsonReadError::None;
-      return p;
+      return true;
     }
     for (;;)
     {
       if (is_object)
       {
-        const char *key_begin = nullptr;
-        const char *key_end = nullptr;
-        const char *key_next =
-          ScanString(p, end, key_begin, key_end, err);
-        if (key_next == nullptr)
+        std::string_view key_content;
+        if (!ScanString(text, key_content, err))
         {
-          return nullptr;
+          return false;
         }
-        p = SkipWhitespace(key_next, end);
-        if (p >= end)
+        SkipWhitespace(text);
+        if (text.empty())
         {
           err = JsonReadError::Partial;
-          return nullptr;
+          return false;
         }
-        if (*p != ':')
+        if (text.front() != ':')
         {
           err = JsonReadError::Syntax;
-          return nullptr;
+          return false;
         }
-        p++;
+        text.remove_prefix(1u);
       }
       JsonSpan value;
-      p = ScanValue(p, end, depth + 1, value, err);
-      if (p == nullptr)
+      if (!ScanValue(text, depth + 1, value, err))
       {
-        return nullptr;
+        return false;
       }
-      p = SkipWhitespace(p, end);
-      if (p >= end)
+      SkipWhitespace(text);
+      if (text.empty())
       {
         err = JsonReadError::Partial;
-        return nullptr;
+        return false;
       }
-      if (*p == ',')
+      if (text.front() == ',')
       {
-        p++;
-        p = SkipWhitespace(p, end);
-        if (p >= end)
+        text.remove_prefix(1u);
+        SkipWhitespace(text);
+        if (text.empty())
         {
           err = JsonReadError::Partial;
-          return nullptr;
+          return false;
         }
         continue;
       }
-      if (*p == close)
+      if (text.front() == close)
       {
-        p++;
-        out = JsonSpan{ start, p,
+        text.remove_prefix(1u);
+        out = JsonSpan{ std::string_view(start, (size_t)(text.data() - start)),
                         is_object ? JsonSpanType::Object
                                   : JsonSpanType::Array };
         err = JsonReadError::None;
-        return p;
+        return true;
       }
       err = JsonReadError::Syntax;
-      return nullptr;
+      return false;
     }
   }
   if ((c == '-') || IsDigit(c) || (c == 't') || (c == 'f') || (c == 'n'))
   {
-    const char *start = p;
-    while ((p < end) && !IsValueDelimiter(*p))
+    const std::string_view start = text;
+    size_t i = 0u;
+    while ((i < start.size()) && !IsValueDelimiter(start[i]))
     {
-      p++;
+      i++;
     }
-    if (p >= end)
+    if (i >= start.size())
     {
       err = JsonReadError::Partial;
-      return nullptr;
+      return false;
     }
-    const std::string_view raw(start, (size_t)(p - start));
+    const std::string_view raw = start.substr(0u, i);
     if (!ValidatePrimitive(raw))
     {
       err = JsonReadError::Syntax;
-      return nullptr;
+      return false;
     }
-    out = JsonSpan{ start, p, JsonSpanType::Primitive };
+    out = JsonSpan{ raw, JsonSpanType::Primitive };
+    text.remove_prefix(i);
     err = JsonReadError::None;
-    return p;
+    return true;
   }
   err = JsonReadError::Syntax;
-  return nullptr;
+  return false;
 }
 
-bool ParseDocument(const char *json, size_t len, JsonSpan &root,
-                   JsonReadError &err)
+bool ParseDocument(std::string_view json, JsonSpan &root, JsonReadError &err)
 {
-  if (json == nullptr)
-  {
-    err = JsonReadError::Syntax;
-    return false;
-  }
-  const char *end = json + len;
-  const char *p = SkipWhitespace(json, end);
-  if (p >= end)
+  std::string_view text = json;
+  SkipWhitespace(text);
+  if (text.empty())
   {
     err = JsonReadError::Syntax;
     return false;
   }
   JsonSpan value;
-  p = ScanValue(p, end, 0, value, err);
-  if (p == nullptr)
+  if (!ScanValue(text, 0, value, err))
   {
     return false;
   }
-  p = SkipWhitespace(p, end);
-  if (p != end)
+  SkipWhitespace(text);
+  if (!text.empty())
   {
     err = JsonReadError::Syntax;
     return false;
@@ -288,7 +279,7 @@ bool FindMember(const JsonSpan &object, std::string_view key, JsonSpan &out)
   {
     return false;
   }
-  const char *pos = object.begin + 1;
+  std::string_view pos = object.view.substr(1u);
   JsonSpan value;
   std::string_view found;
   while (NextMember(object, pos, found, value))
@@ -308,7 +299,7 @@ bool FindElement(const JsonSpan &array, size_t index, JsonSpan &out)
   {
     return false;
   }
-  const char *pos = array.begin + 1;
+  std::string_view pos = array.view.substr(1u);
   size_t current = 0u;
   JsonSpan value;
   while (NextElement(array, pos, value))
@@ -323,90 +314,76 @@ bool FindElement(const JsonSpan &array, size_t index, JsonSpan &out)
   return false;
 }
 
-bool NextElement(const JsonSpan &array, const char *&pos, JsonSpan &out)
+bool NextElement(const JsonSpan &array, std::string_view &pos, JsonSpan &out)
 {
   if (!array.valid() || (array.type != JsonSpanType::Array))
   {
     return false;
   }
-  const char *end = array.end - 1;
-  const char *limit = array.end;
-  const char *p = SkipWhitespace(pos, end);
-  if (p >= end)
+  SkipWhitespace(pos);
+  if (pos.empty())
   {
-    pos = p;
     return false;
   }
-  if (*p == ',')
+  if (pos.front() == ',')
   {
-    ++p;
-    p = SkipWhitespace(p, end);
-    if (p >= end)
+    pos.remove_prefix(1u);
+    SkipWhitespace(pos);
+    if (pos.empty())
     {
-      pos = p;
       return false;
     }
   }
-  JsonReadError err;
-  const char *next = ScanValue(p, limit, 0, out, err);
-  if (next == nullptr)
+  JsonReadError err = JsonReadError::None;
+  if (!ScanValue(pos, 0, out, err))
   {
-    pos = end;
+    pos = {};
     return false;
   }
-  pos = next;
   return true;
 }
 
-bool NextMember(const JsonSpan &object, const char *&pos, std::string_view &key,
-                JsonSpan &out)
+bool NextMember(const JsonSpan &object, std::string_view &pos,
+                std::string_view &key, JsonSpan &out)
 {
   if (!object.valid() || (object.type != JsonSpanType::Object))
   {
     return false;
   }
-  const char *end = object.end - 1;
-  const char *limit = object.end;
-  const char *p = SkipWhitespace(pos, end);
-  if (p >= end)
+  SkipWhitespace(pos);
+  if (pos.empty())
   {
-    pos = p;
     return false;
   }
-  if (*p == ',')
+  if (pos.front() == ',')
   {
-    ++p;
-    p = SkipWhitespace(p, end);
-    if (p >= end)
+    pos.remove_prefix(1u);
+    SkipWhitespace(pos);
+    if (pos.empty())
     {
-      pos = p;
       return false;
     }
   }
-  const char *key_begin = nullptr;
-  const char *key_end = nullptr;
-  JsonReadError err;
-  const char *next = ScanString(p, end, key_begin, key_end, err);
-  if (next == nullptr)
+  std::string_view key_content;
+  JsonReadError err = JsonReadError::None;
+  if (!ScanString(pos, key_content, err))
   {
-    pos = end;
+    pos = {};
     return false;
   }
-  p = SkipWhitespace(next, end);
-  if ((p >= end) || (*p != ':'))
+  SkipWhitespace(pos);
+  if (pos.empty() || (pos.front() != ':'))
   {
-    pos = end;
+    pos = {};
     return false;
   }
-  p++;
-  next = ScanValue(p, limit, 0, out, err);
-  if (next == nullptr)
+  pos.remove_prefix(1u);
+  if (!ScanValue(pos, 0, out, err))
   {
-    pos = end;
+    pos = {};
     return false;
   }
-  key = std::string_view(key_begin, (size_t)(key_end - key_begin));
-  pos = next;
+  key = key_content;
   return true;
 }
 
@@ -419,7 +396,7 @@ size_t CountEntries(const JsonSpan &container)
   size_t count = 0u;
   if (container.type == JsonSpanType::Array)
   {
-    const char *pos = container.begin + 1;
+    std::string_view pos = container.view.substr(1u);
     JsonSpan value;
     while (NextElement(container, pos, value))
     {
@@ -428,7 +405,7 @@ size_t CountEntries(const JsonSpan &container)
   }
   else if (container.type == JsonSpanType::Object)
   {
-    const char *pos = container.begin + 1;
+    std::string_view pos = container.view.substr(1u);
     JsonSpan value;
     std::string_view key;
     while (NextMember(container, pos, key, value))

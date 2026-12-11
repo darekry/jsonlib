@@ -33,18 +33,17 @@ enum class JsonSpanType : uint8_t
  * cover the quotes; content() strips the quotes for strings. */
 struct JsonSpan
 {
-  const char *begin = nullptr;
-  const char *end = nullptr;
+  std::string_view view{};
   JsonSpanType type = JsonSpanType::None;
 
   bool valid() const
   {
-    return (begin != nullptr) && (end != nullptr) && (end >= begin);
+    return view.data() != nullptr;
   }
 
   size_t size() const
   {
-    return valid() ? (size_t)(end - begin) : 0u;
+    return view.size();
   }
 
   std::string_view full() const;
@@ -147,11 +146,11 @@ inline bool ValidatePrimitive(std::string_view text)
   return ValidateNumber(text);
 }
 
-inline bool ValidateStringContent(const char *begin, const char *end)
+inline bool ValidateStringContent(std::string_view text)
 {
-  for (const char *p = begin; p < end; ++p)
+  for (const char c : text)
   {
-    if ((unsigned char)*p < 0x20u)
+    if ((unsigned char)c < 0x20u)
     {
       return false;
     }
@@ -159,22 +158,21 @@ inline bool ValidateStringContent(const char *begin, const char *end)
   return true;
 }
 
-const char *SkipWhitespace(const char *pos, const char *end);
-const char *ScanString(const char *pos, const char *end,
-                       const char *&content_begin, const char *&content_end,
-                       JsonReadError &err);
-const char *ScanValue(const char *pos, const char *end, int depth,
-                      JsonSpan &out, JsonReadError &err);
-bool ParseDocument(const char *json, size_t len, JsonSpan &root,
-                   JsonReadError &err);
+void SkipWhitespace(std::string_view &text);
+
+bool ScanString(std::string_view &text, std::string_view &content,
+                JsonReadError &err);
+bool ScanValue(std::string_view &text, int depth, JsonSpan &out,
+               JsonReadError &err);
+bool ParseDocument(std::string_view json, JsonSpan &root, JsonReadError &err);
 
 bool FindMember(const JsonSpan &object, std::string_view key, JsonSpan &out);
 bool FindElement(const JsonSpan &array, size_t index, JsonSpan &out);
 size_t CountEntries(const JsonSpan &container);
 
-bool NextElement(const JsonSpan &array, const char *&pos, JsonSpan &out);
-bool NextMember(const JsonSpan &object, const char *&pos, std::string_view &key,
-                JsonSpan &out);
+bool NextElement(const JsonSpan &array, std::string_view &pos, JsonSpan &out);
+bool NextMember(const JsonSpan &object, std::string_view &pos,
+                std::string_view &key, JsonSpan &out);
 
 }
 }

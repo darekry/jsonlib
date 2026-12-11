@@ -11,8 +11,11 @@ static_assert(sizeof(Token) == 8u,
 namespace {
 
 #if JSONLIB_READER_MODE != JSONLIB_READER_SPAN
-bool ValidateTokens(const char *json, size_t len, const Token *tokens,
-                    int count, JsonReadError &err)
+/* The tokenizer already validates primitive grammar, string control bytes
+ * and nesting depth during its single scan. What remains is document policy:
+ * exactly one root value and no trailing non-whitespace bytes. */
+bool ValidateRoot(const char *json, size_t len, const Token *tokens,
+                  JsonReadError &err)
 {
   size_t trimmed = len;
   while ((trimmed > 0u) && detail::IsWhitespace(json[trimmed - 1u]))
@@ -30,51 +33,6 @@ bool ValidateTokens(const char *json, size_t len, const Token *tokens,
   {
     err = JsonReadError::Syntax;
     return false;
-  }
-
-  /* Pozycje koncow otwartych kontenerow; czytane tylko po zapisie
-   * (guard top > 0), wiec bez kosztownego zerowania. int16_t, bo tokeny
-   * i tak nie siegaja dalej niz 32767. */
-  int16_t stack[JSONLIB_JSON_MAX_DEPTH + 1];
-  int top = 0;
-  for (int i = 0; i < count; i++)
-  {
-    const Token &tok = tokens[i];
-    if (tok.type == JSMN_PRIMITIVE)
-    {
-      const std::string_view raw(json + tok.start,
-                                 (size_t)(tok.end - tok.start));
-      if (!detail::ValidatePrimitive(raw))
-      {
-        err = JsonReadError::Syntax;
-        return false;
-      }
-    }
-    else if (tok.type == JSMN_STRING)
-    {
-      if (!detail::ValidateStringContent(
-            std::string_view(json + tok.start,
-                             (size_t)(tok.end - tok.start))))
-      {
-        err = JsonReadError::Syntax;
-        return false;
-      }
-    }
-    if ((tok.type == JSMN_OBJECT) || (tok.type == JSMN_ARRAY))
-    {
-      while ((top > 0) && (stack[top - 1] <= tok.start))
-      {
-        top--;
-      }
-      const int depth = top + 1;
-      if (depth > JSONLIB_JSON_MAX_DEPTH)
-      {
-        err = JsonReadError::TooDeep;
-        return false;
-      }
-      stack[top] = tok.end;
-      top++;
-    }
   }
 
   err = JsonReadError::None;
@@ -106,7 +64,7 @@ bool JsonDoc::Parse(const char *json, size_t len)
     if (n > 0)
     {
       JsonReadError verr = JsonReadError::None;
-      if (!ValidateTokens(json, len, tokens_, n, verr))
+      if (!ValidateRoot(json, len, tokens_, verr))
       {
         error_ = verr;
         return false;
@@ -115,6 +73,11 @@ bool JsonDoc::Parse(const char *json, size_t len)
       buf_ = json;
       backend_ = JsonBackend::TokenArray;
       return true;
+    }
+    if (n == JSMN_ERROR_DEPTH)
+    {
+      error_ = JsonReadError::TooDeep;
+      return false;
     }
     if (n == JSMN_ERROR_NOMEM)
     {

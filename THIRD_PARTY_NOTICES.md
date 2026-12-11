@@ -4,8 +4,11 @@
 
 `third_party/jsmn/jsmn.h` is the upstream jsmn tokenizer by Serge Zaitsev,
 locally modified to use compact 16-bit token fields (`jsmntok_t` is 8 bytes on
-32-bit targets; token-mode inputs are limited to 32767 bytes) and an
-open-container counter in `jsmn_parser` that replaces the final token-pool scan.
+32-bit targets; token-mode inputs are limited to 32767 bytes), to keep an
+open-container counter in `jsmn_parser` that replaces the final token-pool scan,
+and to validate strict JSON grammar during tokenization: primitive numbers and
+literals, raw control bytes in strings, and the nesting-depth limit
+(`JSMN_ERROR_DEPTH`).
 
 - License: MIT
 - Copyright (c) 2010 Serge Zaitsev
@@ -36,4 +39,4 @@ SOFTWARE.
 ```
 
 The rest of `jsonlib` is independent of the upstream project and only uses the
-public jsmn API (`jsmn_init`, `jsmn_parse`, `jsmntok_t`).
+vendored jsmn API (`jsmn_init`, `jsmn_parse`, `jsmntok_t`, `JSMN_ERROR_DEPTH`).

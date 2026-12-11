@@ -17,7 +17,9 @@
 
 /* jsmn zawsze pracuje w trybie strict (gramatyka JSON: liczby, litery,
  * brak kluczy-obiektow). Definiowane tutaj, wiec jsmn.c tez to widzi
- * (src/jsmn.c dolacza ten naglowek) - nie trzeba -DJSMN_STRICT. */
+ * (src/jsmn.c dolacza ten naglowek) - nie trzeba -DJSMN_STRICT.
+ * Gramatyka liczb/literałów, bajty <0x20 w stringach i limit głębokości
+ * są sprawdzane w jsmn podczas jednego przebiegu. */
 #ifndef JSMN_STRICT
 #define JSMN_STRICT 1
 #endif

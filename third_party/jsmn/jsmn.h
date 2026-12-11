@@ -58,7 +58,9 @@ enum jsmnerr {
   /* Invalid character inside JSON string */
   JSMN_ERROR_INVAL = -2,
   /* The string is not a full JSON packet, more bytes expected */
-  JSMN_ERROR_PART = -3
+  JSMN_ERROR_PART = -3,
+  /* jsonlib fork: nesting depth limit exceeded */
+  JSMN_ERROR_DEPTH = -4
 };
 
 /**
@@ -92,7 +94,7 @@ typedef struct jsmn_parser {
   unsigned int pos;     /* offset in the JSON string */
   unsigned int toknext; /* next token to allocate */
   int toksuper;         /* superior token node, e.g. parent object or array */
-  int open;             /* jsonlib fork*/
+  int open;             /* jsonlib fork: open containers (PART + depth guard) */
 } jsmn_parser;
 
 /**
@@ -104,6 +106,10 @@ JSMN_API void jsmn_init(jsmn_parser *parser);
  * Run JSON parser. It parses a JSON data string into and array of tokens, each
  * describing
  * a single JSON object.
+ *
+ * jsonlib fork: in strict mode it validates primitive grammar, rejects raw
+ * control bytes in strings, and enforces JSONLIB_JSON_MAX_DEPTH during the
+ * same scan. JSMN_ERROR_DEPTH reports the depth limit.
  */
 JSMN_API int jsmn_parse(jsmn_parser *parser, const char *js, const size_t len,
                         jsmntok_t *tokens, const unsigned int num_tokens);
@@ -138,6 +144,71 @@ static void jsmn_fill_token(jsmntok_t *token, const jsmntype_t type,
   token->size = 0;
 }
 
+#ifdef JSMN_STRICT
+static int jsmn_is_digit(const char c) {
+  return (c >= '0') && (c <= '9');
+}
+
+/* jsonlib fork: strict JSON primitive grammar.
+ * true / false / null or
+ * -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)? */
+static int jsmn_validate_primitive(const char *js, const size_t len) {
+  size_t i = 0;
+  const char c0 = js[0];
+
+  if (c0 == 't') {
+    return (len == 4u) && (js[1] == 'r') && (js[2] == 'u') &&
+           (js[3] == 'e');
+  }
+  if (c0 == 'f') {
+    return (len == 5u) && (js[1] == 'a') && (js[2] == 'l') &&
+           (js[3] == 's') && (js[4] == 'e');
+  }
+  if (c0 == 'n') {
+    return (len == 4u) && (js[1] == 'u') && (js[2] == 'l') &&
+           (js[3] == 'l');
+  }
+
+  if ((i < len) && (js[i] == '-')) {
+    i++;
+  }
+  if (i >= len) {
+    return 0;
+  }
+  if (js[i] == '0') {
+    i++;
+  } else if ((js[i] >= '1') && (js[i] <= '9')) {
+    do {
+      i++;
+    } while ((i < len) && jsmn_is_digit(js[i]));
+  } else {
+    return 0;
+  }
+  if ((i < len) && (js[i] == '.')) {
+    i++;
+    if ((i >= len) || !jsmn_is_digit(js[i])) {
+      return 0;
+    }
+    do {
+      i++;
+    } while ((i < len) && jsmn_is_digit(js[i]));
+  }
+  if ((i < len) && ((js[i] == 'e') || (js[i] == 'E'))) {
+    i++;
+    if ((i < len) && ((js[i] == '+') || (js[i] == '-'))) {
+      i++;
+    }
+    if ((i >= len) || !jsmn_is_digit(js[i])) {
+      return 0;
+    }
+    do {
+      i++;
+    } while ((i < len) && jsmn_is_digit(js[i]));
+  }
+  return i == len;
+}
+#endif
+
 /**
  * Fills next available token with JSON primitive.
  */
@@ -151,7 +222,7 @@ static int jsmn_parse_primitive(jsmn_parser *parser, const char *js,
 
   /* Bufory sa length-delimited (DMA/UART) i moga zawierac NUL w srodku;
    * wylacznie len wyznacza koniec. NUL w prymitywie i tak odrzuci
-   * walidacja gramatyki liczby/literału w jsonlib. */
+   * walidacja gramatyki liczby/literału ponizej. */
   for (; parser->pos < len; parser->pos++) {
     switch (js[parser->pos]) {
 #ifndef JSMN_STRICT
@@ -182,6 +253,13 @@ static int jsmn_parse_primitive(jsmn_parser *parser, const char *js,
 #endif
 
 found:
+#ifdef JSMN_STRICT
+  if (!jsmn_validate_primitive(js + start,
+                               (size_t)(parser->pos - start))) {
+    parser->pos = start;
+    return JSMN_ERROR_INVAL;
+  }
+#endif
   if (tokens == NULL) {
     parser->pos--;
     return 0;
@@ -212,7 +290,7 @@ static int jsmn_parse_string(jsmn_parser *parser, const char *js,
   /* Skip starting quote */
   parser->pos++;
 
-  /* length-delimited: NUL w stringu i tak odrzuci kontrola <0x20 w jsonlib */
+  /* length-delimited: surowe bajty <0x20 (w tym NUL) sa odrzucane ponizej */
   for (; parser->pos < len; parser->pos++) {
     char c = js[parser->pos];
 
@@ -270,6 +348,10 @@ static int jsmn_parse_string(jsmn_parser *parser, const char *js,
         return JSMN_ERROR_INVAL;
       }
     }
+    if ((unsigned char)c < 0x20) {
+      parser->pos = start;
+      return JSMN_ERROR_INVAL;
+    }
   }
   parser->pos = start;
   return JSMN_ERROR_PART;
@@ -324,6 +406,11 @@ JSMN_API int jsmn_parse(jsmn_parser *parser, const char *js, const size_t len,
       token->start = (int16_t)parser->pos;
       parser->toksuper = parser->toknext - 1;
       parser->open++;
+#ifdef JSONLIB_JSON_MAX_DEPTH
+      if (parser->open > JSONLIB_JSON_MAX_DEPTH) {
+        return JSMN_ERROR_DEPTH;
+      }
+#endif
       break;
     case '}':
     case ']':

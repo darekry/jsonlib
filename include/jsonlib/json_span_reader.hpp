@@ -146,18 +146,6 @@ inline bool ValidatePrimitive(std::string_view text)
   return ValidateNumber(text);
 }
 
-inline bool ValidateStringContent(std::string_view text)
-{
-  for (const char c : text)
-  {
-    if ((unsigned char)c < 0x20u)
-    {
-      return false;
-    }
-  }
-  return true;
-}
-
 void SkipWhitespace(std::string_view &text);
 
 bool ScanString(std::string_view &text, std::string_view &content,

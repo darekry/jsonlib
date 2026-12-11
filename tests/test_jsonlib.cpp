@@ -632,6 +632,62 @@ void TestDocErrorKinds()
 
   assert(!doc.Parse("42", 2u));
   assert(doc.error() == JsonReadError::Partial);
+
+  // Fused validation: grammar, control bytes and depth are detected by the
+  // tokenizer during the same scan.
+  assert(!doc.Parse(R"({"a":01})", 8u));
+  assert(doc.error() == JsonReadError::Syntax);
+
+  static constexpr char kControl[] = "{\"a\":\"x\ny\"}";
+  assert(!doc.Parse(kControl, sizeof(kControl) - 1u));
+  assert(doc.error() == JsonReadError::Syntax);
+
+  static constexpr char kDeep[] = "[[[[[[[[[1]]]]]]]]]";
+  assert(!doc.Parse(kDeep, sizeof(kDeep) - 1u));
+  assert(doc.error() == JsonReadError::TooDeep);
+}
+
+void TestFusedValidation()
+{
+  static constexpr const char *kValid[] = {
+    R"({"a":0,"b":-0,"c":10,"d":0.5,"e":1e10,"f":-1.5E-2})",
+    R"({"a":0e0,"b":-0.0e-0,"c":1234567890})",
+    R"({"a":true,"b":false,"c":null})",
+    R"({"a":"x\n\u0000y"})",
+  };
+  for (const char *text : kValid)
+  {
+    JsonDoc doc;
+    assert(doc.Parse(text, strlen(text)));
+  }
+
+  static constexpr const char *kInvalid[] = {
+    R"({"a":00})",    R"({"a":-00})",  R"({"a":1.})",
+    R"({"a":1e})",    R"({"a":1e+})",  R"({"a":1e-})",
+    R"({"a":1.2.3})", R"({"a":1e2e3})", R"({"a":--1})",
+    R"({"a":-})",     R"({"a":truex})", R"({"a":fals})",
+    R"({"a":nul})",   R"({"a":TRUE})",
+  };
+  for (const char *text : kInvalid)
+  {
+    JsonDoc doc;
+    assert(!doc.Parse(text, strlen(text)));
+    assert(doc.error() == JsonReadError::Syntax);
+  }
+
+  static constexpr char kRawControl[] = "{\"a\":\"x\ny\"}";
+  JsonDoc raw;
+  assert(!raw.Parse(kRawControl, sizeof(kRawControl) - 1u));
+  assert(raw.error() == JsonReadError::Syntax);
+
+  static constexpr char kMaxDepth[] = "[[[[[[[[1]]]]]]]]";
+  JsonDoc max;
+  assert(max.Parse(kMaxDepth, sizeof(kMaxDepth) - 1u));
+
+  static constexpr char kTooDeep[] = "[[[[[[[[[1]]]]]]]]]";
+  JsonDoc deep;
+  assert(!deep.Parse(kTooDeep, sizeof(kTooDeep) - 1u));
+  assert(deep.error() == JsonReadError::TooDeep);
 }
 
 void TestCppBuffers()
@@ -679,6 +735,7 @@ int main()
   TestRoundTrip4k();
   TestTokenInputLimit();
   TestDocErrorKinds();
+  TestFusedValidation();
   TestWriter();
   TestWriterEscaping();
   TestWriterOverflow();

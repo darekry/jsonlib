@@ -352,6 +352,20 @@ std::optional<float> JsonValue::Float() const
   }
   return val;
 }
+
+std::optional<double> JsonValue::Double() const
+{
+  if (!IsPrimitive())
+  {
+    return std::nullopt;
+  }
+  double val = 0.0;
+  if (!JsonParseDouble(Raw(), val))
+  {
+    return std::nullopt;
+  }
+  return val;
+}
 #endif
 
 std::optional<bool> JsonValue::Bool() const

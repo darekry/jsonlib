@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
-// Reader example: typed access with optional values and defaults.
+// Reader example (command receiver): the embedded device receives a command
+// frame in a static RX buffer, parses it and reads the fields with defaults.
 // Embedded notes:
 // - JsonDoc owns a static token pool (no heap, no std::vector),
 // - string values are string_view slices into the RX buffer (no copies),
@@ -12,46 +13,43 @@
 
 namespace {
 
-constexpr char kFrame[] =
-  R"({"id":1,"kind":"widget","label":"Base","count":2500,"active":true,"details":{"target":12.5,"tags":[true,null,"x"]}})";
+constexpr char kRxFrame[] =
+  R"({"seq":7,"cmd":"set","value":2500,"enabled":true,"config":{"target":12.5,"tags":[true,null,"x"]}})";
 
 }
 
 int main()
 {
   jsonlib::JsonDoc doc;
-  if (!doc.Parse(kFrame, sizeof(kFrame) - 1u))
+  if (!doc.Parse(kRxFrame, sizeof(kRxFrame) - 1u))
   {
-    std::printf("parse failed: %d\n", (int)doc.error());
+    std::printf("invalid request: %d\n", (int)doc.error());
     return 1;
   }
 
   jsonlib::JsonValue v = doc.root();
 
-  auto label = v["label"].Str();
-  if (!label)
+  auto cmd = v["cmd"].Str();
+  if (!cmd)
   {
-    std::printf("label missing or not a string\n");
+    std::printf("cmd missing or not a string\n");
     return 2;
   }
-///
-  const int32_t count = v["count"].Int().value_or(1000);
 
-  const bool active = v["active"].Bool().value_or(false);
-  auto details = v["details"];
+  const int32_t seq = v["seq"].Int().value_or(0);
+  const int32_t value = v["value"].Int().value_or(0);
+  const bool enabled = v["enabled"].Bool().value_or(false);
+  auto config = v["config"];
 
 #if !JSONLIB_NO_FLOAT
-  const float target = details["target"].Float().value_or(0.0f);
+  const float target = config["target"].Float().value_or(0.0f);
 #else
   const float target = 0.0f;
 #endif
-  const bool first_tag = v["details"]["tags"][0u].Bool().value_or(false);
+  const bool first_tag = config["tags"][0u].Bool().value_or(false);
 
-  const auto kind = v["kind"].Str().value_or(std::string_view());
-  std::printf("kind=%.*s label=%.*s count=%d active=%d target=%.2f "
-              "tag0=%d\n",
-              (int)kind.size(), kind.data(),
-              (int)label->size(), label->data(), (int)count,
-              active ? 1 : 0, (double)target, first_tag ? 1 : 0);
+  std::printf("seq=%d cmd=%.*s value=%d enabled=%d target=%.2f tag0=%d\n",
+              (int)seq, (int)cmd->size(), cmd->data(), (int)value,
+              enabled ? 1 : 0, (double)target, first_tag ? 1 : 0);
   return 0;
 }

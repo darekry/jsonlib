@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
-// Writer example (C++20): std::span is a non-owning view, exactly like the
-// raw pointer constructor. The pointed-to storage must outlive the builder.
+// Writer example (command responder, C++20): std::span is a non-owning view,
+// exactly like the raw pointer constructor. The pointed-to storage must
+// outlive the builder.
 #include "jsonlib/json.hpp"
 
 #include <cstdio>
@@ -14,8 +15,10 @@ int main()
   jsonlib::JsonBuilder b{std::span<char>(tx)};
   {
     auto root = b.Object();
-    root["Kind"] = "span";
-    root["Value"] = 45;
+    root["seq"] = 7;
+    root["cmd"] = "ping";
+    root["st"] = "ok";
+    root["buffer"] = "std::span";
   }
 
   if (!b.ok())

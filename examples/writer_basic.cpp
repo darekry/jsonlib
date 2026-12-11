@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
-// Writer example: build a nested response into a fixed TX buffer.
+// Writer example (command responder): build a response to a received command
+// in a fixed TX buffer and print the generated frame.
 // Embedded notes:
 // - the builder never allocates; the caller supplies the buffer,
 // - RAII object/array scopes close JSON automatically,
@@ -16,15 +17,15 @@ int main()
   jsonlib::JsonBuilder b(tx, sizeof(tx));
   {
     auto root = b.Object();
-    root["kind"] = "report";
-    root["id"] = 1U;
+    root["seq"] = 7;
+    root["cmd"] = "set";
+    root["st"] = "ok";
     {
-      auto data = root["data"].Object();
-      data["label"] = "Base";
-      data["count"] = 12500;
-      data["active"] = false;
+      auto result = root["result"].Object();
+      result["value"] = 2500;
+      result["enabled"] = true;
       {
-        auto issues = data["issues"].Array();
+        auto issues = result["issues"].Array();
         issues.Object()["code"] = 3;
         issues.Object()["code"] = 7;
       }

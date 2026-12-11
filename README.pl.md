@@ -37,13 +37,14 @@ if (!doc.Parse(rx, rx_len))
 }
 
 jsonlib::JsonValue root = doc.root();
-const int32_t id = root["id"].Int().value_or(0);
-const auto kind = root["kind"].Str().value_or(std::string_view{});
+const int32_t seq = root["seq"].Int().value_or(0);
+const auto cmd = root["cmd"].Str().value_or(std::string_view{});
 ```
 
-Akcesory zwracają `std::optional`, więc brak pola, `null` i niezgodny typ
-obsługuje się jednym mechanizmem wartości domyślnych. Do iteracji po tablicach
-i obiektach służą `JsonArrayCursor` i `JsonObjectCursor`.
+Na urządzeniu `rx` to ramka komendy odebrana z transportu. Akcesory zwracają
+`std::optional`, więc brak pola, `null` i niezgodny typ obsługuje się jednym
+mechanizmem wartości domyślnych. Do iteracji po tablicach i obiektach służą
+`JsonArrayCursor` i `JsonObjectCursor`.
 
 ## Zapis (writer)
 
@@ -54,19 +55,15 @@ char tx[256];
 jsonlib::JsonBuilder b(tx, sizeof tx);
 {
     auto root = b.Object();
-    root["kind"] = "report";
-    root["id"] = 1U;
-    {
-        auto data = root["data"].Object();
-        data["count"] = 12500;
-        data["active"] = false;
-    }
+    root["seq"] = 7;
+    root["cmd"] = "set";
+    root["st"] = "ok";
 }
 if (!b.ok())
 {
     return; // bufor za mały: nic nie wysyłaj
 }
-send_frame(tx, b.len());
+send_frame(tx, b.len()); // odpowiedź na odebraną komendę
 ```
 
 ## Przykłady są dokumentacją
@@ -74,15 +71,16 @@ send_frame(tx, b.len());
 Katalog `examples/` zawiera kompletne, samodokumentujące się programy dla
 bardziej zaawansowanych przypadków:
 
-- **Reader**: `reader_basic.cpp` (typowy dostęp i wartości domyślne),
-  `reader_embedded_rx.cpp` (bufor UART/DMA bez terminatora, statyczna pula
-  tokenów, `NoMemory`), `reader_iterate.cpp` (iteracja kursorami bez
-  alokacji).
-- **Writer**: `writer_basic.cpp` (zakresy RAII), `writer_manual.cpp` (jawne
-  `BeginArray()`/`EndArray()`), `writer_escape.cpp` (escapowanie),
-  `writer_overflow.cpp` (obsługa przepełnienia), `writer_cpp_buffers.cpp`
-  (`std::array`, `std::vector`, tablica C), `writer_span.cpp` (C++20
-  `std::span`).
+- **Reader** (komendy odbierane przez urządzenie): `reader_basic.cpp` (typowy
+  dostęp i wartości domyślne dla komendy ze statycznego RX),
+  `reader_embedded_rx.cpp` (bufor UART/DMA z komendą, statyczna pula
+  tokenów, `NoMemory`), `reader_iterate.cpp` (komenda z tablicą, iteracja
+  kursorami bez alokacji).
+- **Writer** (odpowiedzi generowane przez urządzenie): `writer_basic.cpp`
+  (zakresy RAII), `writer_manual.cpp` (jawne `BeginArray()`/`EndArray()`),
+  `writer_escape.cpp` (escapowanie), `writer_overflow.cpp` (obsługa
+  przepełnienia), `writer_cpp_buffers.cpp` (`std::array`, `std::vector`,
+  tablica C), `writer_span.cpp` (C++20 `std::span`).
 
 ```sh
 make test            # testy jednostkowe + wszystkie przykłady C++17

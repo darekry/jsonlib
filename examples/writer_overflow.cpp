@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
-// Writer example: a bounded buffer can fail. The builder stops writing,
-// ok() becomes false, and the partial buffer must not be sent. This example
-// intentionally uses a buffer that is too small.
+// Writer example (command responder): a bounded TX buffer can fail. The
+// builder stops writing, ok() becomes false, and the partial response must
+// not be sent. This example intentionally uses a buffer that is too small.
 #include "jsonlib/json.hpp"
 
 #include <cstdio>
@@ -10,12 +10,13 @@
 int main()
 {
   char tx[32];
-  // char tx[64];  
+  // char tx[64];
 
   jsonlib::JsonBuilder b(tx, sizeof(tx));
   b.BeginObject();
-  b["kind"] = "report";
-  b["label"] = "Base";
+  b["seq"] = 7;
+  b["cmd"] = "status";
+  b["st"] = "ok";
   b.EndObject();
 
   if (!b.ok())

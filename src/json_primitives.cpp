@@ -70,6 +70,26 @@ bool JsonParseFloat(std::string_view s, float &out)
   out = v;
   return true;
 }
+
+bool JsonParseDouble(std::string_view s, double &out)
+{
+  char buf[64];
+  if (s.empty() || (s.size() >= sizeof(buf)))
+  {
+    return false;
+  }
+  memcpy(buf, s.data(), s.size());
+  buf[s.size()] = '\0';
+  errno = 0;
+  char *end = nullptr;
+  double v = std::strtod(buf, &end);
+  if ((end != (buf + s.size())) || (errno == ERANGE) || !std::isfinite(v))
+  {
+    return false;
+  }
+  out = v;
+  return true;
+}
 #endif
 
 bool JsonParseBool(std::string_view s, bool &out)

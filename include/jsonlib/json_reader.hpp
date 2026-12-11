@@ -34,6 +34,7 @@ std::string_view JsonTokenView(const char *buf, const Token *toks, int count,
 bool JsonParseInt(std::string_view s, int32_t &out);
 #if !JSONLIB_NO_FLOAT
 bool JsonParseFloat(std::string_view s, float &out);
+bool JsonParseDouble(std::string_view s, double &out);
 #endif
 bool JsonParseBool(std::string_view s, bool &out);
 bool JsonParseIp(std::string_view s, uint8_t out[4]);

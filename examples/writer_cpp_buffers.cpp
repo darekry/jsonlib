@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //
-// Writer example: JsonBuilder can borrow contiguous mutable C++ buffers.
-// The builder never owns or resizes them. For std::vector / std::string the
-// usable capacity is size(), so resize before constructing the builder.
+// Writer example (command responder): JsonBuilder can borrow contiguous
+// mutable C++ buffers for the response frame. The builder never owns or
+// resizes them. For std::vector / std::string the usable capacity is size(),
+// so resize before constructing the builder.
 #include "jsonlib/json.hpp"
 
 #include <array>
@@ -15,8 +16,10 @@ int main()
   {
     jsonlib::JsonBuilder b(array_buf);
     auto root = b.Object();
-    root["Kind"] = "array";
-    root["Value"] = 42;
+    root["seq"] = 7;
+    root["cmd"] = "ping";
+    root["st"] = "ok";
+    root["buffer"] = "std::array";
   }
   std::printf("array: %s\n", array_buf.data());
 
@@ -25,8 +28,10 @@ int main()
   {
     jsonlib::JsonBuilder b(vector_buf);
     auto root = b.Object();
-    root["Kind"] = "vector";
-    root["Value"] = 43;
+    root["seq"] = 8;
+    root["cmd"] = "ping";
+    root["st"] = "ok";
+    root["buffer"] = "std::vector";
     json_len = b.len();
   }
   std::printf("vector: %s (json_len=%zu, vector_size=%zu)\n",
@@ -36,8 +41,10 @@ int main()
   {
     jsonlib::JsonBuilder b(c_buf);
     auto root = b.Object();
-    root["Kind"] = "c-array";
-    root["Value"] = 44;
+    root["seq"] = 9;
+    root["cmd"] = "ping";
+    root["st"] = "ok";
+    root["buffer"] = "C array";
   }
   std::printf("c-array: %s\n", c_buf);
 

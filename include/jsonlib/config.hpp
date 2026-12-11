@@ -82,7 +82,8 @@
 
 /* --------------------------------------------------------------------------
  * 4. Floaty. 1 = wylacz float/double (oszczedza ~3.5 KB flash: brak
- *    snprintf %g i strtof; uzycie Val(float)/Float() to blad kompilacji).
+ *    snprintf %g i strtof/strtod; uzycie Val(float)/Float()/Double() to
+ *    blad kompilacji).
  * -------------------------------------------------------------------------- */
 #ifndef JSONLIB_NO_FLOAT
 #define JSONLIB_NO_FLOAT 0

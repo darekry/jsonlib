@@ -48,6 +48,7 @@ public:
   std::optional<int32_t> Int() const;
 #if !JSONLIB_NO_FLOAT
   std::optional<float> Float() const;
+  std::optional<double> Double() const;
 #endif
   std::optional<bool> Bool() const;
   bool Ip(uint8_t out[4]) const;

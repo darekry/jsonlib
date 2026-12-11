@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
-// Reader example: iterate over an array of record objects without
-// allocation. Cursors walk the document sequentially, which is the only
-// efficient access pattern in span mode (indexed access re-scans).
+// Reader example (command receiver): walk an array carried by a received
+// command without allocation. Cursors process items sequentially, which is
+// the only efficient access pattern in span mode (indexed access re-scans).
 #include "jsonlib/json.hpp"
 
 #include <cstdio>
@@ -10,32 +10,36 @@
 
 namespace {
 
-constexpr char kFrame[] =
-  R"({"entries":[{"name":"alpha","value":1200},{"name":"beta","value":500},{"name":"gamma","value":"Z"},{"name":"delta","value":null}]})";
+constexpr char kRxFrame[] =
+  R"({"seq":9,"cmd":"set_all","items":[{"ch":"alpha","value":1200},{"ch":"beta","value":500},{"ch":"gamma","value":"Z"},{"ch":"delta","value":null}]})";
 
 }
 
 int main()
 {
   jsonlib::JsonDoc doc;
-  if (!doc.Parse(kFrame, sizeof(kFrame) - 1u))
+  if (!doc.Parse(kRxFrame, sizeof(kRxFrame) - 1u))
   {
-    std::printf("parse failed: %d\n", (int)doc.error());
+    std::printf("invalid request: %d\n", (int)doc.error());
     return 1;
   }
 
-  jsonlib::JsonValue entries = doc.root()["entries"];
-  if (!entries.IsArray())
+  jsonlib::JsonValue root = doc.root();
+  jsonlib::JsonValue items = root["items"];
+  if (!items.IsArray())
   {
-    std::printf("entries is not an array\n");
+    std::printf("items is not an array\n");
     return 2;
   }
+
+  char cmd[24];
+  jsonlib::JsonCopyStr(cmd, sizeof(cmd), root["cmd"].Str().value_or(""));
 
   size_t numbers = 0u;
   size_t strings = 0u;
   size_t skipped = 0u;
 
-  jsonlib::JsonArrayCursor array(entries);
+  jsonlib::JsonArrayCursor array(items);
   jsonlib::JsonValue item;
   while (array.Next(item))
   {
@@ -73,7 +77,8 @@ int main()
     }
   }
 
-  std::printf("numbers=%zu strings=%zu skipped=%zu\n", numbers, strings,
+  std::printf("seq=%d cmd=%s numbers=%zu strings=%zu skipped=%zu\n",
+              (int)root["seq"].Int().value_or(0), cmd, numbers, strings,
               skipped);
   return 0;
 }

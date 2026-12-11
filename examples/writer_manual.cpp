@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
-// Writer example: same document as writer_basic.cpp, but the issues array
-// is opened and closed with explicit BeginArray()/EndArray() calls on the
-// builder instead of an Array() scope.
+// Writer example (command responder): same response as writer_basic.cpp, but
+// the issues array is opened and closed with explicit BeginArray()/EndArray()
+// calls on the builder instead of an Array() scope.
 // Embedded notes:
 // - the builder keeps one LIFO stack, so manual Begin/End calls must nest
 //   exactly like the scopes they replace,
@@ -21,19 +21,19 @@ int main()
   jsonlib::JsonBuilder b(tx, sizeof(tx));
   {
     auto root = b.Object();
-    root["kind"] = "report";
-    root["id"] = 1U;
+    root["seq"] = 7;
+    root["cmd"] = "set";
+    root["st"] = "ok";
     {
-      auto data = root["data"].Object();
-      data["label"] = "Base";
-      data["count"] = 12500;
-      data["active"] = false;
+      auto result = root["result"].Object();
+      result["value"] = 2500;
+      result["enabled"] = true;
 
       b.Key("issues").BeginArray();
-       b.BeginObject();
+        b.BeginObject();
         b.Pair("code", 3u);
-       b.EndObject();
-       b.BeginObject().Pair("code", 7).EndObject();
+        b.EndObject();
+        b.BeginObject().Pair("code", 7).EndObject();
       b.EndArray();
     }
   }

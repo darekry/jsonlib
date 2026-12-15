@@ -62,6 +62,12 @@ if (!b.ok())
 send_frame(tx, b.len()); // response to the received command
 ```
 
+For output larger than one buffer, `JsonBuilder()` creates an unattached
+builder and `b.SetBuffer(buf, cap)` switches the destination to the next chunk
+while keeping the open containers and comma state; `b.remaining()` reports the
+free bytes in the current chunk. One document can thus be emitted chunk by
+chunk straight into fixed DMA buffers.
+
 ## Examples are the documentation
 
 `examples/` contains complete, self-documenting programs for the advanced

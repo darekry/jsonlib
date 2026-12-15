@@ -38,6 +38,35 @@ JsonBuilder::JsonBuilder(char *buf, size_t cap)
   buf_[0] = '\0';
 }
 
+JsonBuilder::JsonBuilder()
+{
+  buf_ = nullptr;
+  cap_ = 0u;
+  len_ = 0u;
+  depth_ = 0u;
+  pending_key_ = false;
+  ok_ = true;
+}
+
+bool JsonBuilder::SetBuffer(char *buf, size_t cap)
+{
+  if (!ok_ || (buf == nullptr) || (cap == 0u))
+  {
+    ok_ = false;
+    return false;
+  }
+  buf_ = buf;
+  cap_ = cap;
+  len_ = 0u;
+  buf_[0] = '\0';
+  return true;
+}
+
+size_t JsonBuilder::remaining() const
+{
+  return (ok_ && (cap_ > (len_ + 1u))) ? (cap_ - len_ - 1u) : 0u;
+}
+
 void JsonBuilder::BeforeKey()
 {
   if (!ok_)

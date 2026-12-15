@@ -66,6 +66,12 @@ if (!b.ok())
 send_frame(tx, b.len()); // odpowiedź na odebraną komendę
 ```
 
+Do strumieniowania wyniku większego niż jeden bufor służy `JsonBuilder()` bez
+bufora oraz `b.SetBuffer(buf, cap)`: kolejny fragment zmienia bufor docelowy,
+zachowując stan otwartych kontenerów i przecinków, a `b.remaining()` zwraca
+wolne bajty w bieżącym fragmencie. Jeden dokument JSON można dzięki temu
+generować fragmentami bezpośrednio do stałych buforów DMA.
+
 ## Przykłady są dokumentacją
 
 Katalog `examples/` zawiera kompletne, samodokumentujące się programy dla

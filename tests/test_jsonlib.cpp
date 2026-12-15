@@ -295,6 +295,52 @@ void TestWriterOverflow()
   assert(!b.ok());
 }
 
+void TestWriterStreaming()
+{
+  jsonlib::JsonBuilder b;
+  assert(b.ok());
+  assert(b.remaining() == 0u);
+
+  char chunk0[32];
+  assert(b.SetBuffer(chunk0, sizeof(chunk0)));
+  b.BeginObject();
+  b.Key("items");
+  b.BeginArray();
+  b.BeginObject();
+  b["id"] = 1;
+  b.EndObject();
+  assert(b.ok());
+  assert(strcmp(b.c_str(), "{\"items\":[{\"id\":1}") == 0);
+  assert(b.remaining() == (sizeof(chunk0) - 1u - b.len()));
+
+  char chunk1[16];
+  assert(b.SetBuffer(chunk1, sizeof(chunk1)));
+  assert(b.remaining() == (sizeof(chunk1) - 1u));
+  b.BeginObject();
+  b["id"] = 2;
+  b.EndObject();
+  b.EndArray();
+  assert(b.ok());
+  assert(strcmp(b.c_str(), ",{\"id\":2}]") == 0);
+
+  char chunk2[8];
+  assert(b.SetBuffer(chunk2, sizeof(chunk2)));
+  b.EndObject();
+  assert(b.ok());
+  assert(strcmp(b.c_str(), "}") == 0);
+
+  char joined[64];
+  strcpy(joined, chunk0);
+  strcat(joined, chunk1);
+  strcat(joined, chunk2);
+  assert(strcmp(joined, "{\"items\":[{\"id\":1},{\"id\":2}]}") == 0);
+
+  char small[2];
+  assert(!b.SetBuffer(small, 0u));
+  assert(!b.ok());
+  assert(!b.SetBuffer(small, sizeof(small)));
+}
+
 void TestDocRawSpans()
 {
   static constexpr char kJson[] =
@@ -739,6 +785,7 @@ int main()
   TestWriter();
   TestWriterEscaping();
   TestWriterOverflow();
+  TestWriterStreaming();
   TestCppBuffers();
   return 0;
 }

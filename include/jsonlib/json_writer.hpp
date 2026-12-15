@@ -45,6 +45,20 @@ public:
 
   JsonBuilder(char *buf, size_t cap);
 
+  /* Empty builder not attached to a buffer yet (for streaming output).
+   * ok() is true, but writing fails until SetBuffer() supplies storage. */
+  JsonBuilder();
+
+  /* Streaming: points the builder at the next chunk without resetting the
+   * JSON structure state (open containers, comma placement, pending key),
+   * so one document can be emitted across many fixed-size buffers. The old
+   * chunk must already be consumed. The buffer must hold at least cap bytes
+   * and is NUL-terminated after each write; fails if !ok() or invalid args. */
+  bool SetBuffer(char *buf, size_t cap);
+
+  /* Bytes still writable in the current chunk (excludes the trailing NUL). */
+  size_t remaining() const;
+
   /* Non-owning adapters for contiguous mutable char buffers:
    * std::array<char, N>, std::vector<char>, std::span<char> (C++20) and
    * plain C arrays. The buffer must outlive the builder and must not be
